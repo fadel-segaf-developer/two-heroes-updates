@@ -1,0 +1,28 @@
+# Lives in the public repository, release.js copies it there. Turns an uploaded installer into a release.
+name: release
+on:
+  push:
+    branches: ['upload/**']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BRANCH: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Put the installer together, check it, release it
+        working-directory: upload
+        run: |
+          set -euo pipefail
+          v="${BRANCH#upload/}"
+          [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          exe="Two-Heroes-Setup-$v.exe"
+          cat $(ls "$exe".part* | sort -V) > "$exe"
+          grep -qx "version: $v" latest.yml
+          grep -qF "$(openssl dgst -sha512 -binary "$exe" | base64 -w0)" latest.yml
+          gh release create "v$v" "$exe" "$exe.blockmap" latest.yml --target main --title "$v" --notes "Two Heroes $v"
+          gh api -X DELETE "repos/$GH_REPO/git/refs/heads/$BRANCH"
